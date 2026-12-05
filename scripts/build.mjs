@@ -25,12 +25,13 @@ try {
   const template = await readFile(join(source, 'index.html'), 'utf8');
   const css = await readFile(join(source, 'styles.css'), 'utf8');
   const worker = await readFile(join(source, 'sw.js'), 'utf8');
+  const manifest = await readFile(join(build, 'manifest.webmanifest'), 'utf8');
   if (!template.includes(cssMarker) || !template.includes(bundleMarker) ||
       !worker.includes(bundleMarker) || !worker.includes(revisionMarker) || !template.includes('<html ')) {
     throw new Error('The site templates are missing a build marker.');
   }
   const html = template.replace(cssMarker, () => css).replace(bundleMarker, bundle);
-  const revision = digest(html + '\n' + worker);
+  const revision = digest(html + '\n' + worker + '\n' + manifest);
   const homepage = html.replace('<html ', '<html data-edm-release="' + revision + '" ');
   await writeFile(join(build, 'index.html'), homepage);
   await writeFile(join(build, 'index.html.br'), brotliCompressSync(homepage));
