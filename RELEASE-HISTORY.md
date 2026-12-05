@@ -7,6 +7,7 @@ The November 20 launch switched the display name and public links to EDM.Audio. 
 ## December 5, 2026
 
 - Published the EDM.Audio Android 0.3.16-rc10 download, build 42, in website revision `7a4d012ea750`. The app starts live radio after a successful retry and saves the latest Your Radio position on Stop. A physical phone installed the update over build 41 and verified App Links and existing passkey sign-in. The public download matched the signed APK by SHA-256.
+- Documented how to batch website source pushes while recording production releases separately.
 
 ## November 26, 2026
 
