@@ -6,6 +6,7 @@ The November 20 launch switched the display name and public links to EDM.Audio. 
 
 ## December 5, 2026
 
+- Fixed Unmute at zero volume. The player restores the last audible volume and updates the slider and button label. An older saved zero with no previous level uses the existing default volume. Chromium verified the fix during playback and after reloading with zero saved. All four repository tests passed.
 - Included the web app manifest in the release fingerprint. Changing only `start_url` produced a new worker and kept the JavaScript bundle unchanged. An existing Chromium installation received the new manifest after worker activation and could still read it offline.
 - Kept the offline homepage and its script together during service worker updates in the full-source review branch. Chromium loaded a newer homepage, interrupted its worker installation, and reloaded the older release offline with working station, dialog, and Android download controls. The newer release worked offline after activation. Three regression tests passed.
 - Removed the official YouTube link from the homepage footer in revision `39ee5dfefe6a`. The build passed and the public homepage, bundle and service worker matched the staged release. The Wayback capture matched the published homepage byte for byte. [Verified Wayback capture](https://web.archive.org/web/20261205221654/https://edm.audio/)
