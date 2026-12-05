@@ -30,7 +30,7 @@ try {
     throw new Error('The site templates are missing a build marker.');
   }
   const html = template.replace(cssMarker, () => css).replace(bundleMarker, bundle);
-  const revision = digest(html);
+  const revision = digest(html + '\n' + worker);
   const homepage = html.replace('<html ', '<html data-edm-release="' + revision + '" ');
   await writeFile(join(build, 'index.html'), homepage);
   await writeFile(join(build, 'index.html.br'), brotliCompressSync(homepage));
