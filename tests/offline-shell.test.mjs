@@ -20,7 +20,7 @@ function fixture(){
           const responses = await Promise.all(paths.map(async path=>[path,await network(path)]));
           for(const [path,response] of responses){
             assert(response.ok);
-            files.set(path,response);
+            files.set(path.url??path,response);
           }
         },
         async put(path,response){files.set(path,response.clone());},
@@ -38,11 +38,14 @@ function fixture(){
   let network;
   function load(revision,bundle){
     const listeners = {};
-    runInNewContext(source.replaceAll('__SITE_REVISION__',revision).replaceAll('assets/site-app.js',bundle),{
+    runInNewContext(source.replace('__SITE_STATIC_SHELL__','["./manifest.webmanifest"]').replaceAll('__SITE_REVISION__',revision).replaceAll('assets/site-app.js',bundle),{
       self:{location:{origin},addEventListener:(name,handler)=>{listeners[name]=handler;}},
       caches:cacheStorage,
       fetch:(request,options)=>network(request,options),
       URL,
+      Request:class extends Request {
+        constructor(path,options){super(new URL(path,origin),options);}
+      },
     });
     return {
       async install(){
@@ -78,7 +81,7 @@ test('a newer online homepage never overwrites the active worker’s offline pag
   await active.install();
 
   env.serve(async path=>{
-    if(path==='./'+secondBundle) throw new Error('Interrupted bundle fetch');
+    if(path.url===origin+'/'+secondBundle) throw new Error('Interrupted bundle fetch');
     return new Response(second);
   });
   assert.equal(await (await active.request('/')).text(),second);
@@ -89,7 +92,7 @@ test('a newer online homepage never overwrites the active worker’s offline pag
   env.serve(async()=>{throw new Error('Offline');});
   assert.equal(await (await active.request('/')).text(),first);
   assert.equal(await (await active.request('/index.html')).text(),first);
-  assert(env.entries.get(cachePrefix+'first').has('./'+firstBundle));
+  assert(env.entries.get(cachePrefix+'first').has(origin+'/'+firstBundle));
 });
 
 test('install rejects a homepage from a different release',async()=>{
@@ -109,4 +112,14 @@ test('the worker only uses its own offline homepage even when another version is
   await active.install();
   env.serve(async()=>{throw new Error('Offline');});
   assert.equal(await (await active.request('/')).text(),first);
+});
+
+test('a server error uses the matching offline shell',async()=>{
+  const env=fixture();
+  const body=homepage('first','assets/app.first.js');
+  env.serve(async()=>new Response(body));
+  const active=env.load('first','assets/app.first.js');
+  await active.install();
+  env.serve(async()=>new Response('Origin unavailable',{status:503}));
+  assert.equal(await (await active.request('/')).text(),body);
 });

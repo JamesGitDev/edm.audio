@@ -4,6 +4,11 @@ The dates below come from the preserved archives in UTC. The linked commits were
 
 The November 20 launch switched the display name and public links to EDM.Audio. The website retained the four preview mixes and existing Android update path. Testing covered HTTPS, playback, navigation, mobile layouts, installability, and preference transfer.
 
+## December 5 audit follow-up
+
+- Search and Saved keep an active station playing. The compact player keeps Unmute available, and a saved zero level restores the last audible level on request.
+- Offline fallback keeps the homepage and script from the active release together. The manifest and precached artwork participate in the build revision. Chromium verified waiting and failed installs, offline reload, a manifest-only update in an existing installed profile, and the playback controls.
+
 ## December 5, 2026
 
 - Fixed Unmute at zero volume. The player restores the last audible volume and updates the slider and button label. An older saved zero with no previous level uses the existing default volume. Chromium verified the fix during playback and after reloading with zero saved. All four repository tests passed.
