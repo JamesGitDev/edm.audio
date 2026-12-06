@@ -11,8 +11,10 @@
   const allStations = Array.isArray(config.stations) ? config.stations : [];
   const stations = allStations.filter(s => s && /^[a-z0-9-]+$/.test(s.id) && (!live || safeUrl(s.streamUrl)));
   const audio = $('radio-audio');
+  const volumeControl = $('volume');
+  const defaultVolume = .7;
   const progressFill = $('player-progress-fill');
-  const keys = {saved:'edm.saved.v1',station:'edm.station.v1',volume:'edm.volume.v1'};
+  const keys = {saved:'edm.saved.v1',station:'edm.station.v1',volume:'edm.volume.v1',lastAudibleVolume:'edm.lastAudibleVolume.v1'};
   const storage = {
     get(key,fallback) {try {const v=localStorage.getItem(key);return v === null ? fallback : JSON.parse(v);} catch {return fallback;}},
     set(key,value) {try {localStorage.setItem(key,JSON.stringify(value));} catch {}},
@@ -41,10 +43,13 @@
     const overlays = new ResizeObserver(updateFocusClearance);
     focusOverlays.forEach(overlay => overlays.observe(overlay));
   }
-  let volume = Number(storage.get(keys.volume,.7));
-  if (!Number.isFinite(volume)) volume=.7;
-  audio.volume=Math.min(1,Math.max(0,volume));
-  $('volume').value=audio.volume;
+  const volume = Number(storage.get(keys.volume,defaultVolume));
+  audio.volume=Math.min(1,Math.max(0,Number.isFinite(volume)?volume:defaultVolume));
+  volumeControl.value=audio.volume;
+  const rememberedVolume = storage.get(keys.lastAudibleVolume,defaultVolume);
+  let lastAudibleVolume = audio.volume || (
+    Number.isFinite(rememberedVolume) && rememberedVolume>0 && rememberedVolume<=1 ? rememberedVolume : defaultVolume
+  );
 
   function safeUrl(value) {
     if (typeof value !== 'string' || !value.trim()) return null;
@@ -293,6 +298,7 @@
   function renderResults(container,items,emptyMessage) {
     container.replaceChildren();
     if(!items.length){const empty=document.createElement('p');empty.className='empty-state';empty.textContent=emptyMessage;container.append(empty);return;}
+    const source=container.id==='search-results'?'search':'saved';
     items.forEach(station=>{
       const row=document.createElement('div');row.className='result-row';
       const play=document.createElement('button');play.type='button';play.dataset.resultStation=station.id;
@@ -302,7 +308,12 @@
       const art=document.createElement('img');setArtwork(art,safeUrl(station.artwork),'small');art.alt='';art.width=48;art.height=48;
       const copy=document.createElement('span');const title=document.createElement('strong');title.textContent=station.name;
       const subtitle=document.createElement('small');subtitle.textContent=live?'Live radio':station.title+' · '+station.bpm+' BPM · Preview';copy.append(title,subtitle);play.append(art,action,copy);
-      play.addEventListener('click',()=>{if(container.id==='search-results')reportSearch();closeDialogs();chooseStation(station.id,{source:container.id==='search-results'?'search':'saved'});});
+      play.addEventListener('click',()=>{
+        if(source==='search')reportSearch();
+        closeDialogs();
+        if(current?.id!==station.id)chooseStation(station.id,{source});
+        else if(!wantsPlay&&audio.paused)startPlayback({source});
+      });
       const heart=document.createElement('button');heart.type='button';heart.className='icon-button';heart.dataset.save=station.id;
       heart.innerHTML='<svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg>';
       heart.addEventListener('click',()=>toggleSaved(station.id));row.append(play,heart);container.append(row);
@@ -367,17 +378,29 @@
     document.querySelectorAll('[data-filter]').forEach(filter=>{const active=filter===button;filter.classList.toggle('active',active);filter.setAttribute('aria-pressed',String(active));});
     document.querySelectorAll('[data-channel]').forEach(card=>{card.hidden=!stations.some(s=>s.id===card.dataset.channel)||(selected!=='all'&&card.dataset.channel!==selected);});
   }));
-  $('volume').addEventListener('input',event=>{audio.volume=Number(event.target.value);audio.muted=false;storage.set(keys.volume,audio.volume);updateVolume();});
-  $('volume').addEventListener('change',()=>usage('control_change',null,{section:'player',control:'volume'}));
+  function setVolume(value){
+    audio.volume=value;
+    volumeControl.value=audio.volume;
+    storage.set(keys.volume,audio.volume);
+    if(audio.volume>0)lastAudibleVolume=audio.volume;
+    else storage.set(keys.lastAudibleVolume,lastAudibleVolume);
+  }
+  volumeControl.addEventListener('input',()=>{
+    setVolume(Number(volumeControl.value));audio.muted=false;updateVolume();
+  });
+  volumeControl.addEventListener('change',()=>usage('control_change',null,{section:'player',control:'volume'}));
   $('mute-button').addEventListener('click',()=>{
-    audio.muted=!audio.muted;
+    audio.muted=!(audio.muted||audio.volume===0);
+    if(audio.volume===0)setVolume(lastAudibleVolume);
     updateVolume();
     usage('control_change',null,{section:'player',control:'mute',outcome:audio.muted||audio.volume===0?'muted':'unmuted'});
   });
   audio.addEventListener('volumechange',reportPlaybackState);
   function updateVolume(){const muted=audio.muted||audio.volume===0;icon($('mute-button'),muted?'mute':'volume');$('mute-button').setAttribute('aria-label',muted?'Unmute audio':'Mute audio');reportPlaybackState();}
   $('clear-data').addEventListener('click',()=>{
-    Object.values(keys).forEach(key=>storage.remove(key));saved=new Set();audio.volume=.7;audio.muted=false;$('volume').value=.7;updateVolume();updateSavedUI();renderSaved();announce('Your saved preferences have been cleared.');
+    Object.values(keys).forEach(key=>storage.remove(key));saved=new Set();
+    lastAudibleVolume=defaultVolume;audio.volume=defaultVolume;audio.muted=false;volumeControl.value=audio.volume;
+    updateVolume();updateSavedUI();renderSaved();announce('Your saved preferences have been cleared.');
   });
   $('share-button').addEventListener('click',async()=>{
     const url=location.origin+location.pathname;usage('share_site');

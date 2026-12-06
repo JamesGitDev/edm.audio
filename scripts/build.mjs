@@ -11,6 +11,8 @@ const output = join(project, 'dist');
 const bundleMarker = 'assets/site-app.js';
 const cssMarker = '/* EDM_SITE_CSS */';
 const revisionMarker = '__SITE_REVISION__';
+const shellMarker = '__SITE_STATIC_SHELL__';
+const shellFiles = ['manifest.webmanifest', 'assets/mark.svg', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/icon-maskable-512.png'];
 const digest = value => createHash('sha256').update(value).digest('hex').slice(0, 12);
 
 const build = await mkdtemp(join(project, '.site-build-'));
@@ -26,15 +28,17 @@ try {
   const css = await readFile(join(source, 'styles.css'), 'utf8');
   const worker = await readFile(join(source, 'sw.js'), 'utf8');
   if (!template.includes(cssMarker) || !template.includes(bundleMarker) ||
-      !worker.includes(bundleMarker) || !worker.includes(revisionMarker) || !template.includes('<html ')) {
+      !worker.includes(bundleMarker) || !worker.includes(shellMarker) || !worker.includes(revisionMarker) || !template.includes('<html ')) {
     throw new Error('The site templates are missing a build marker.');
   }
   const html = template.replace(cssMarker, () => css).replace(bundleMarker, bundle);
-  const revision = digest(html);
+  const shellDigests = await Promise.all(shellFiles.map(async path => digest(await readFile(join(build, path)))));
+  const revision = digest(JSON.stringify([html, worker, shellFiles, shellDigests]));
   const homepage = html.replace('<html ', '<html data-edm-release="' + revision + '" ');
   await writeFile(join(build, 'index.html'), homepage);
   await writeFile(join(build, 'index.html.br'), brotliCompressSync(homepage));
-  await writeFile(join(build, 'sw.js'), worker.replaceAll(bundleMarker, bundle).replaceAll(revisionMarker, revision));
+  await writeFile(join(build, 'sw.js'), worker.replaceAll(bundleMarker, bundle).replaceAll(revisionMarker, revision)
+    .replace(shellMarker, JSON.stringify(shellFiles.map(path => './' + path))));
 
   async function compress(directory) {
     for (const entry of await readdir(directory, {withFileTypes: true})) {
